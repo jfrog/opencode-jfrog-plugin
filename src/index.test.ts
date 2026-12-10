@@ -207,6 +207,7 @@ describe('vendored skills content sanity (V9)', () => {
     'jfrog-ai-catalog',
     'jfrog-init',
     'jfrog-mcp-management',
+    'jfrog-migrate-mcps',
     'jfrog-package-curation',
     'jfrog-reference-architecture',
     'jfrog-setup-package-managers',
