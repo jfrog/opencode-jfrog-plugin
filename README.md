@@ -153,8 +153,8 @@ Related commands: `opencode mcp logout jfrog` and `opencode mcp debug jfrog`.
 also scope the exposed tools via OpenCode's `tools` globbing. If you define your own
 `mcp.jfrog` server in your config, the plugin doesn't replace it. It adds the
 `X-Agent-Plugin` header, in memory only, when the entry still looks like the one the plugin
-writes (`type`, `url` ending in `/mcp`, `enabled`, and nothing else); otherwise it leaves the
-entry untouched.
+writes (`type: "remote"`, a `url` ending in `/mcp`, optionally `enabled`, and nothing else);
+otherwise it leaves the entry untouched.
 
 **Context cost:** the JFrog MCP exposes ~56 tools whose schemas are loaded into the
 model context on every request (OpenCode has no lazy tool loading), measured at roughly

@@ -161,6 +161,8 @@ const registerMcp = (cfg: ConfigWithJfrog, log: Logger): void => {
     if (looksLikeOurs(existing)) {
       existing.headers = { ...AGENT_PLUGIN_HEADER };
       log('mcp: added X-Agent-Plugin to the existing jfrog MCP entry (in memory)');
+    } else {
+      log('mcp: left the user-defined jfrog MCP entry as it is (no X-Agent-Plugin)');
     }
     return;
   }

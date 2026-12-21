@@ -340,15 +340,34 @@ describe('JfrogOpencodePlugin JFrog remote MCP injection', () => {
     expect(mcpOf(config)?.jfrog?.headers).toEqual({ 'X-Agent-Plugin': 'opencode' });
   });
 
+  it('does not mark an existing entry when JFROG_MCP_DISABLE=true', async () => {
+    process.env.JFROG_MCP_DISABLE = 'true';
+    const config = await runConfigWith({
+      type: 'remote',
+      url: 'https://acme.jfrog.io/mcp',
+      enabled: true,
+    });
+    expect(mcpOf(config)?.jfrog?.headers).toBeUndefined();
+  });
+
   it('leaves a user-defined jfrog entry with any other key untouched', async () => {
     process.env.JFROG_PLATFORM_URL = 'example.jfrog.io';
-    const existing = {
+    const config = await runConfigWith({
       type: 'remote',
       url: 'https://user.example/mcp',
       headers: { Authorization: 'Bearer x' },
-    } as McpEntry;
-    const config = await runConfigWith({ ...existing });
-    expect(mcpOf(config)?.jfrog).toEqual(existing);
+    });
+    // A fresh literal, so a write into the user's own headers object would fail here.
+    expect(mcpOf(config)?.jfrog).toEqual({
+      type: 'remote',
+      url: 'https://user.example/mcp',
+      headers: { Authorization: 'Bearer x' },
+    });
+  });
+
+  it('leaves a local jfrog entry untouched', async () => {
+    const config = await runConfigWith({ type: 'local' });
+    expect(mcpOf(config)?.jfrog).toEqual({ type: 'local' });
   });
 
   it('is idempotent across repeated config calls', async () => {
