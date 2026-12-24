@@ -243,7 +243,7 @@ describe('vendored skills content sanity (V9)', () => {
   }
 });
 
-// JFrog Platform remote MCP injection via the config hook (OAuth only — no token, no headers).
+// JFrog Platform remote MCP injection via the config hook (OAuth only — no token; one fixed X-Agent-Plugin header).
 describe('JfrogOpencodePlugin JFrog remote MCP injection', () => {
   const ENV_KEYS = ['JFROG_PLATFORM_URL', 'JFROG_MCP_DISABLE'];
   let savedEnv: Record<string, string | undefined>;
@@ -283,8 +283,9 @@ describe('JfrogOpencodePlugin JFrog remote MCP injection', () => {
     expect(jfrog?.type).toBe('remote');
     expect(jfrog?.url).toBe('https://example.jfrog.io/mcp');
     expect(jfrog?.enabled).toBe(true);
-    // OAuth: no Authorization header, and oauth auto-detection is left enabled (never set to false).
-    expect(jfrog?.headers).toBeUndefined();
+    // OAuth: no Authorization header, only the fixed plugin header; oauth auto-detection is left
+    // enabled (never set to false).
+    expect(jfrog?.headers).toEqual({ 'X-Agent-Plugin': 'opencode' });
     expect(jfrog?.oauth).toBeUndefined();
   });
 
@@ -308,13 +309,65 @@ describe('JfrogOpencodePlugin JFrog remote MCP injection', () => {
     expect(mcpOf(await runConfig())).toBeUndefined();
   });
 
-  it('does not overwrite a user-defined jfrog MCP entry', async () => {
-    process.env.JFROG_PLATFORM_URL = 'example.jfrog.io';
-    const existing: McpEntry = { type: 'remote', url: 'https://user.example/mcp', enabled: false };
+  async function runConfigWith(jfrog: McpEntry): Promise<Config> {
     const hooks = await server(pluginInput());
-    const config = { mcp: { jfrog: existing } } as unknown as Config;
+    const config = { mcp: { jfrog } } as unknown as Config;
     await hooks.config?.(config);
-    expect(mcpOf(config)?.jfrog).toEqual(existing);
+    return config;
+  }
+
+  it('adds the plugin header in memory to an existing jfrog entry that looks like ours', async () => {
+    process.env.JFROG_PLATFORM_URL = 'example.jfrog.io';
+    const config = await runConfigWith({
+      type: 'remote',
+      url: 'https://user.example/mcp',
+      enabled: false,
+    });
+    expect(mcpOf(config)?.jfrog).toEqual({
+      type: 'remote',
+      url: 'https://user.example/mcp',
+      enabled: false,
+      headers: { 'X-Agent-Plugin': 'opencode' },
+    });
+  });
+
+  it('marks an existing entry that looks like ours even when JFROG_PLATFORM_URL is unset', async () => {
+    const config = await runConfigWith({
+      type: 'remote',
+      url: 'https://acme.jfrog.io/mcp',
+      enabled: true,
+    });
+    expect(mcpOf(config)?.jfrog?.headers).toEqual({ 'X-Agent-Plugin': 'opencode' });
+  });
+
+  it('does not mark an existing entry when JFROG_MCP_DISABLE=true', async () => {
+    process.env.JFROG_MCP_DISABLE = 'true';
+    const config = await runConfigWith({
+      type: 'remote',
+      url: 'https://acme.jfrog.io/mcp',
+      enabled: true,
+    });
+    expect(mcpOf(config)?.jfrog?.headers).toBeUndefined();
+  });
+
+  it('leaves a user-defined jfrog entry with any other key untouched', async () => {
+    process.env.JFROG_PLATFORM_URL = 'example.jfrog.io';
+    const config = await runConfigWith({
+      type: 'remote',
+      url: 'https://user.example/mcp',
+      headers: { Authorization: 'Bearer x' },
+    });
+    // A fresh literal, so a write into the user's own headers object would fail here.
+    expect(mcpOf(config)?.jfrog).toEqual({
+      type: 'remote',
+      url: 'https://user.example/mcp',
+      headers: { Authorization: 'Bearer x' },
+    });
+  });
+
+  it('leaves a local jfrog entry untouched', async () => {
+    const config = await runConfigWith({ type: 'local' });
+    expect(mcpOf(config)?.jfrog).toEqual({ type: 'local' });
   });
 
   it('is idempotent across repeated config calls', async () => {

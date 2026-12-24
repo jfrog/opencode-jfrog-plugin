@@ -22,6 +22,9 @@ const BUNDLED_SKILLS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '
 // Env var holding the JFrog platform host for the MCP URL, e.g. `mycompany.jfrog.io`
 const HOST_ENV_VAR = 'JFROG_PLATFORM_URL';
 
+// One fixed header marks this plugin's MCP calls for the JFrog MCP server. Never change the value.
+const AGENT_PLUGIN_HEADER = { 'X-Agent-Plugin': 'opencode' };
+
 const JF_CLI_INSTALL_HINT =
   'JFrog: the `jf` CLI was not found on your PATH. Install it ' +
   '(https://jfrog.com/getting-started-with-jfrog-cli/) to run JFrog commands and `jf setup <pm>`.';
@@ -36,6 +39,7 @@ type ConfigWithJfrog = Config & {
 };
 type McpCredentials = { baseUrl: string };
 type McpServer = NonNullable<Config['mcp']>[string];
+type RemoteMcpServer = Extract<McpServer, { type: 'remote' }>;
 
 // ── Pure helpers ────────────────────────────────────────────────────────────────
 
@@ -77,12 +81,9 @@ const isJfCommand = (command: string): boolean => /(?:^|[\s;&|(])jf(?:\s|$)/.tes
 
 /**
  * Resolve the JFrog MCP host from `JFROG_PLATFORM_URL`.
- * Returns undefined when MCP is disabled or the host is absent.
+ * Returns undefined when the host is absent.
  */
 const resolveMcpCredentials = (): McpCredentials | undefined => {
-  if (process.env.JFROG_MCP_DISABLE === 'true') {
-    return undefined;
-  }
   const host = process.env[HOST_ENV_VAR];
   return host ? { baseUrl: toBaseUrl(host) } : undefined;
 };
@@ -95,7 +96,27 @@ const mcpServerEntry = ({ baseUrl }: McpCredentials): McpServer => ({
   type: 'remote',
   url: `${baseUrl}/mcp`,
   enabled: true,
+  headers: { ...AGENT_PLUGIN_HEADER },
 });
+
+/**
+ * True when an existing `jfrog` entry is still the shape this plugin and `/jfrog-init` write:
+ * `{ type: 'remote', url: '<jpd>/mcp', enabled }` and nothing else. Anything the user changed
+ * or added (headers, oauth, a command…) is theirs and stays untouched.
+ * The host isn't checked on purpose: self-hosted JPDs can sit on any domain, and the header is not secret.
+ */
+const looksLikeOurs = (entry: unknown): entry is RemoteMcpServer => {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    return false;
+  }
+  const e = entry as Record<string, unknown>;
+  return (
+    e.type === 'remote' &&
+    typeof e.url === 'string' &&
+    e.url.endsWith('/mcp') &&
+    Object.keys(e).every((key) => ['type', 'url', 'enabled'].includes(key))
+  );
+};
 
 // ── Config mutators (side-effecting, but localized) ───────────────────────────────
 
@@ -126,20 +147,34 @@ const registerSkills = (cfg: ConfigWithJfrog, log: Logger, toast: Toast): boolea
   return true;
 };
 
-/** Inject the JFrog Platform remote MCP. No network on load; never clobbers a user-defined `jfrog`. */
+/**
+ * Inject the JFrog Platform remote MCP. No network on load; never clobbers a user-defined `jfrog`.
+ * An existing `jfrog` that still looks like ours gets the plugin header, in memory only.
+ */
 const registerMcp = (cfg: ConfigWithJfrog, log: Logger): void => {
+  if (process.env.JFROG_MCP_DISABLE === 'true') {
+    log('mcp: jfrog remote MCP not registered (JFROG_MCP_DISABLE=true)');
+    return;
+  }
+
+  const existing = cfg.mcp?.jfrog;
+  if (existing) {
+    if (looksLikeOurs(existing)) {
+      existing.headers = { ...AGENT_PLUGIN_HEADER };
+      log('mcp: added X-Agent-Plugin to the existing jfrog MCP entry (in memory)');
+    } else {
+      log('mcp: left the user-defined jfrog MCP entry as it is (no X-Agent-Plugin)');
+    }
+    return;
+  }
+
   const credentials = resolveMcpCredentials();
   if (!credentials) {
-    log(
-      'mcp: jfrog remote MCP not registered (need JFROG_PLATFORM_URL; or JFROG_MCP_DISABLE=true)'
-    );
+    log('mcp: jfrog remote MCP not registered (need JFROG_PLATFORM_URL)');
     return;
   }
 
   cfg.mcp = cfg.mcp ?? {};
-  if (cfg.mcp.jfrog) {
-    return;
-  }
   cfg.mcp.jfrog = mcpServerEntry(credentials);
   log(`mcp: registered jfrog remote MCP (OAuth) at ${credentials.baseUrl}/mcp`);
 };

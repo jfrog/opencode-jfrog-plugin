@@ -50,13 +50,14 @@ no plugin marketplace — you install by referencing the npm package in your Ope
 
 ```json
 {
-  "plugin": ["@jfrog/opencode-jfrog-plugin"]
+  "plugin": ["@jfrog/opencode-jfrog-plugin@latest"]
 }
 ```
 
-OpenCode resolves the package from npm and loads it. To pin a specific version use
-`"@jfrog/opencode-jfrog-plugin@<version>"`; omitting the version tracks the latest
-release. For an organization-wide rollout, set the plugin in OpenCode's
+OpenCode resolves the package from npm and loads it. `@latest` keeps you on the latest
+release. To pin a specific version use `"@jfrog/opencode-jfrog-plugin@<version>"`. Without
+a version, OpenCode keeps the version it installed first and never updates it. For an
+organization-wide rollout, set the plugin in OpenCode's
 [remote configuration](https://opencode.ai/docs/config/#remote) so every developer
 gets it automatically.
 
@@ -137,6 +138,8 @@ platform tools appear in OpenCode alongside the skills.
 
 - `JFROG_PLATFORM_URL` — your JFrog platform host, e.g. `mycompany.jfrog.io` (bare host, no scheme — `https://` is added automatically).
 
+When the plugin calls the JFrog MCP server, it adds an `X-Agent-Plugin` header with the name of your coding agent.
+
 **Authentication is OAuth only.** The plugin registers the entry with OAuth
 auto-detection enabled. OpenCode discovers the OAuth authorization server advertised 
 by the `/mcp` endpoint, and you sign in once through the browser:
@@ -150,7 +153,10 @@ Related commands: `opencode mcp logout jfrog` and `opencode mcp debug jfrog`.
 
 **Opt-out:** set `JFROG_MCP_DISABLE=true` to skip MCP registration entirely. You can
 also scope the exposed tools via OpenCode's `tools` globbing. If you define your own
-`mcp.jfrog` server in your config, the plugin leaves it untouched.
+`mcp.jfrog` server in your config, the plugin doesn't replace it. It adds the
+`X-Agent-Plugin` header, in memory only, when the entry still looks like the one the plugin
+writes (`type: "remote"`, a `url` ending in `/mcp`, optionally `enabled`, and nothing else);
+otherwise it leaves the entry untouched.
 
 **Context cost:** the JFrog MCP exposes ~56 tools whose schemas are loaded into the
 model context on every request (OpenCode has no lazy tool loading), measured at roughly
@@ -270,6 +276,10 @@ files.
 except empty, `0` or `false` also works), or `"telemetry": { "enabled": false }` in
 `~/.jfrog/agents-conf.json`. With telemetry off, no event is sent and no background process
 starts.
+
+**The MCP request header isn't telemetry.** When the plugin calls the JFrog MCP server, it adds
+`X-Agent-Plugin: opencode` to name this coding agent. The header carries no prompts, code, file
+paths, usernames or tokens, and the switches above don't remove it.
 
 ---
 
