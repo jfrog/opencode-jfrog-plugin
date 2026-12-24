@@ -275,6 +275,10 @@ except empty, `0` or `false` also works), or `"telemetry": { "enabled": false }`
 `~/.jfrog/agents-conf.json`. With telemetry off, no event is sent and no background process
 starts.
 
+**The MCP request header isn't telemetry.** When the plugin calls the JFrog MCP server, it adds
+`X-Agent-Plugin: opencode` to name this coding agent. The header carries no prompts, code, file
+paths, usernames or tokens, and the switches above don't remove it.
+
 ---
 
 ## Troubleshooting
