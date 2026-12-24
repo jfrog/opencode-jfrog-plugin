@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/jfrog/opencode-jfrog-plugin/main/assets/logo.svg" alt="JFrog" width="96">
+
 # JFrog Plugin for OpenCode
 
 JFrog plugin for [OpenCode](https://opencode.ai/): artifact management, security
