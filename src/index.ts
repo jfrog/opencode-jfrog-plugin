@@ -103,6 +103,7 @@ const mcpServerEntry = ({ baseUrl }: McpCredentials): McpServer => ({
  * True when an existing `jfrog` entry is still the shape this plugin and `/jfrog-init` write:
  * `{ type: 'remote', url: '<jpd>/mcp', enabled }` and nothing else. Anything the user changed
  * or added (headers, oauth, a command…) is theirs and stays untouched.
+ * The host isn't checked on purpose: self-hosted JPDs can sit on any domain, and the header is not secret.
  */
 const looksLikeOurs = (entry: unknown): entry is RemoteMcpServer => {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
