@@ -3,8 +3,8 @@
   "version": "0.3.10",
   "description": "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory",
   "author": {
-    "name": "JFrog",
-    "email": "carmith@jfrog.com",
+    "name": "JFrog Ltd.",
+    "email": "devrel@jfrog.com",
     "url": "https://jfrog.com"
   },
   "type": "module",
@@ -32,6 +32,7 @@
     "plugin",
     "skills"
   ],
+  "homepage": "https://jfrog.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jfrog/opencode-jfrog-plugin.git"
