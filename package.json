@@ -1,10 +1,11 @@
 {
   "name": "@jfrog/opencode-jfrog-plugin",
-  "version": "0.3.10",
-  "description": "JFrog Plugin for seamless integration to Opencode",
+  "version": "0.3.11",
+  "description": "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory",
   "author": {
-    "name": "JFrog",
-    "email": "carmith@jfrog.com"
+    "name": "JFrog Ltd.",
+    "email": "devrel@jfrog.com",
+    "url": "https://jfrog.com"
   },
   "type": "module",
   "module": "src/index.ts",
@@ -17,10 +18,21 @@
   "keywords": [
     "jfrog",
     "artifactory",
+    "xray",
+    "security",
+    "devops",
+    "supply-chain",
+    "artifacts",
+    "curation",
+    "agent-guard",
+    "ai-catalog",
+    "mcp",
     "opencode",
+    "opencode-plugin",
     "plugin",
     "skills"
   ],
+  "homepage": "https://jfrog.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jfrog/opencode-jfrog-plugin.git"
