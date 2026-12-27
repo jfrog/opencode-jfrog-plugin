@@ -27,7 +27,7 @@ const AGENT_PLUGIN_HEADER = { 'X-Agent-Plugin': 'opencode' };
 
 const JF_CLI_INSTALL_HINT =
   'JFrog: the `jf` CLI was not found on your PATH. Install it ' +
-  '(https://jfrog.com/getting-started-with-jfrog-cli/) to run JFrog commands and `jf setup <pm>`.';
+  '(https://docs.jfrog.com/integrations/docs/download-and-install-the-jfrog-cli) to run JFrog commands and `jf setup <pm>`.';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
