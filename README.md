@@ -85,7 +85,7 @@ Do the same for `JFROG_MCP_DISABLE` and `JFROG_DEBUG_LOGS`.
 | Platform | Path |
 | --- | --- |
 | macOS / Linux | `~/.config/opencode/opencode.json` |
-| Windows | `%APPDATA%\opencode\opencode.json` |
+| Windows | `%USERPROFILE%\.config\opencode\opencode.json` |
 
 OpenCode Desktop and the CLI share this config.
 
