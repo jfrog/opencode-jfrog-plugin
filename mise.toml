@@ -58,6 +58,7 @@ forbid() {
 }
 
 require "dist/index.js"
+require "dist/tui.js"
 require "skills/jfrog/SKILL.md"
 require "skills/jfrog-package-curation/SKILL.md"
 

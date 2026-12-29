@@ -1,6 +1,6 @@
 {
   "name": "@jfrog/opencode-jfrog-plugin",
-  "version": "0.3.12",
+  "version": "0.4.0",
   "description": "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory",
   "author": {
     "name": "JFrog Ltd.",
@@ -13,6 +13,9 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./tui": {
+      "default": "./dist/tui.js"
     }
   },
   "keywords": [
@@ -44,13 +47,15 @@
   "files": [
     "dist",
     "skills",
-    "sync-skills-vendor.json"
+    "sync-skills-vendor.json",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@opencode-ai/plugin": "^1.4.6",
+    "@opencode/plugin": "^2.6.7",
     "@types/node": "^20.11.5",
     "@typescript-eslint/eslint-plugin": "8.47.0",
     "@typescript-eslint/parser": "8.47.0",
@@ -60,6 +65,7 @@
     "eslint-plugin-prettier": "^5.1.3",
     "prettier": "^3.2.4",
     "typescript-eslint": "^8.47.0",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "yaml": "^2.9.1"
   }
 }
