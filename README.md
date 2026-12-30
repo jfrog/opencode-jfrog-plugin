@@ -449,4 +449,4 @@ See the [LICENSE](LICENSE) file for details.
 | v2 | **2.6.7** and newer |
 
 Older versions are not supported. To stay on an older v1, pin
-`@jfrog/opencode-jfrog-plugin@0.3.12`.
+`@jfrog/opencode-jfrog-plugin@0.3.13`.
