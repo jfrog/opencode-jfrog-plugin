@@ -13,7 +13,7 @@ The JFrog plugin provides the following capabilities, grouped by component:
 
 | Component | Feature | Description |
 | --- | --- | --- |
-| **MCP** | JFrog Platform MCP server | Registers the remote JFrog Platform MCP (`https://${JFROG_PLATFORM_URL}/mcp`, OAuth) into OpenCode's `config.mcp.jfrog`. Authenticate once with `opencode mcp auth jfrog`. Opt out with `JFROG_MCP_DISABLE=true`. |
+| **MCP** | JFrog Platform MCP server | Registers the remote JFrog Platform MCP (`https://${JFROG_PLATFORM_URL}/mcp`, OAuth) in OpenCode as `jfrog`. Authenticate once with `opencode mcp auth jfrog`. Opt out with `JFROG_MCP_DISABLE=true`. |
 | **Skill** | JFrog Platform | Interact with Artifactory repositories, builds, permissions, users, access tokens, projects, release bundles, and platform administration via the JFrog CLI and REST/GraphQL APIs. Also covers security audits, CVE lookups, and Advanced Security exposure queries. |
 | **Skill** | Package curation | Check whether npm, Maven, PyPI, Go, and other packages are safe, curated, or allowed, then download them through Artifactory remote caches or curation-aware package managers. |
 | **Skill** | Agent Guard | OpenCode manages MCPs through the JFrog Agent Guard. Discover, install, configure, update, and remove MCP servers from the JFrog AI Catalog approved for your project, and authenticate to remote HTTP MCPs via OAuth, API key, or bearer token. |
@@ -29,7 +29,7 @@ plugin version.
 Before installing, make sure you have:
 
 - **JFrog host** — A [JFrog Platform](https://jfrog.com) instance you can authenticate against, exposed to the plugin as `JFROG_PLATFORM_URL` (e.g. `mycompany.jfrog.io`). The JFrog Platform MCP server authenticates via OAuth (browser sign-in).
-- **OpenCode** — Installed (verified against OpenCode **1.17.7** and newer, which honors `config.skills.paths` in object form).
+- **OpenCode** — Installed. See [Compatibility](#compatibility) for the supported versions.
 - **Node.js** (≥ 18) — with `npx` on your `PATH` (used by the Agent Guard).
 - **Skill runtime requirements** — `jf` CLI, `jq`, and `curl` on `PATH`, plus a configured JFrog CLI server. For the minimum versions, see the upstream skills [`Requirements`](https://github.com/jfrog/jfrog-skills/blob/main/README.md#requirements). Configure the CLI with `jf login` / `jf config add` — see [Authentication](#authentication).
 - **JFrog AI Catalog** (optional) — If you want to use the Agent Guard feature, your JFrog subscription needs to include the AI Catalog entitlement. Contact your JFrog account team if you're unsure whether it's enabled.
@@ -54,23 +54,50 @@ no plugin marketplace — you install by referencing the npm package in your Ope
 }
 ```
 
-OpenCode resolves the package from npm and loads it. `@latest` keeps you on the latest
-release. To pin a specific version use `"@jfrog/opencode-jfrog-plugin@<version>"`. Without
-a version, OpenCode keeps the version it installed first and never updates it. For an
-organization-wide rollout, set the plugin in OpenCode's
-[remote configuration](https://opencode.ai/docs/config/#remote) so every developer
+OpenCode v2 also reads the `plugin` key, so the same config works in OpenCode v1 and v2. The
+exception is a `jfrog` MCP entry with only `"enabled": false`: see
+[Opt-out](#jfrog-platform-mcp-server).
+
+OpenCode resolves the package from npm and loads it. To pin a specific version use
+`"@jfrog/opencode-jfrog-plugin@<version>"`. Without a version, OpenCode keeps the version it
+installed first and never updates it. For an organization-wide rollout, set the plugin in
+OpenCode's [remote configuration](https://opencode.ai/docs/config/#remote) so every developer
 gets it automatically.
+
+`@latest` updates by itself only in OpenCode v2. OpenCode v1 keeps the version it installed
+first. To update the plugin in v1, delete this folder and restart OpenCode:
+
+| Platform | Path |
+| --- | --- |
+| macOS / Linux | `~/.cache/opencode/packages/@jfrog/opencode-jfrog-plugin@latest` |
+| Windows | `%USERPROFILE%\.cache\opencode\packages\@jfrog\opencode-jfrog-plugin@latest` |
+
+If `XDG_CACHE_HOME` is set, the `opencode` folder is there instead of in `.cache`.
 
 **Restart OpenCode completely** after editing `opencode.json` or changing any JFrog
 environment variable. Starting a new session, or reloading the window, is not enough —
-the plugin reads its configuration at load time.
+the plugin reads its configuration at load time. In OpenCode v2, closing the terminal UI doesn't
+stop the background service, so also run `opencode service restart`.
+
+#### Environment variables in OpenCode v2
+
+OpenCode v2 runs plugins in a background service. The service keeps the environment of the
+process that started it, so a later `export` doesn't reach the plugin. Set each variable on the
+service. This stops the service, so start it again:
+
+```bash
+opencode service set env JFROG_PLATFORM_URL mycompany.jfrog.io
+opencode service start
+```
+
+Do the same for `JFROG_MCP_DISABLE` and `JFROG_DEBUG_LOGS`.
 
 #### Config file location
 
 | Platform | Path |
 | --- | --- |
 | macOS / Linux | `~/.config/opencode/opencode.json` |
-| Windows | `%APPDATA%\opencode\opencode.json` |
+| Windows | `%USERPROFILE%\.config\opencode\opencode.json` |
 
 OpenCode Desktop and the CLI share this config.
 
@@ -89,18 +116,32 @@ mise run build
 }
 ```
 
-Local paths must be absolute (`file://`) or start with `./` / `../` (resolved
+OpenCode v2 loads a local plugin from its folder, not from a file:
+
+```json
+{
+  "plugins": ["/absolute/path/to/opencode-jfrog-plugin"]
+}
+```
+
+In OpenCode v1, local paths must be absolute (`file://`) or start with `./` / `../` (resolved
 relative to the config file). Restart OpenCode after a rebuild to pick up changes.
 
 ---
 
 ## How it works
 
-The plugin is intentionally **thin**. On load it resolves its bundled `skills/`
-directory (shipped inside the package) and registers it with OpenCode through the
-`config` hook by adding it to `config.skills.paths`. OpenCode then discovers the
-skills the same way it discovers any skill — via the `skill` tool and `/skills` — and
-invokes them when relevant. There is no runtime download, unzip, or network call on
+The plugin is intentionally **thin**. The package has one default export that both
+OpenCode versions load:
+
+- **OpenCode v1** calls `server()`. The `config` hook adds the bundled `skills/` directory
+  to `config.skills.paths` and the JFrog MCP server to `config.mcp`.
+- **OpenCode v2** calls `setup()`. It adds each bundled skill with `ctx.skill.transform` and
+  the JFrog MCP server with `ctx.mcp.transform`. A separate `./tui` part shows the
+  plugin's toasts.
+
+The skills then appear in the `skill` tool and in `/skills` like any other skill, and
+OpenCode invokes them when relevant. There is no runtime download, unzip, or network call on
 load.
 
 The plugin is **self-contained**: everything it needs ships in the published npm tarball
@@ -131,12 +172,12 @@ The JFrog Platform MCP server authenticates separately, via OAuth — see below.
 ## JFrog Platform MCP server
 
 When `JFROG_PLATFORM_URL` is set, the plugin registers the **JFrog Platform remote MCP
-server** (`https://${JFROG_PLATFORM_URL}/mcp`) into `config.mcp.jfrog`, so the JFrog
+server** (`https://${JFROG_PLATFORM_URL}/mcp`) as `jfrog`, so the JFrog
 platform tools appear in OpenCode alongside the skills.
 
 **Prerequisite — set the JFrog host:**
 
-- `JFROG_PLATFORM_URL` — your JFrog platform host, e.g. `mycompany.jfrog.io` (bare host, no scheme — `https://` is added automatically).
+- `JFROG_PLATFORM_URL` — your JFrog platform host, e.g. `mycompany.jfrog.io` (bare host, no scheme — `https://` is added automatically). In OpenCode v2, set it on the [background service](#environment-variables-in-opencode-v2).
 
 When the plugin calls the JFrog MCP server, it adds an `X-Agent-Plugin` header with the name of your coding agent.
 
@@ -149,21 +190,38 @@ opencode mcp auth jfrog     # runs the OAuth flow and stores the tokens
 opencode mcp list           # jfrog should now show as connected
 ```
 
-Related commands: `opencode mcp logout jfrog` and `opencode mcp debug jfrog`.
+In OpenCode v2, trust `opencode mcp list` for the sign-in status. The bundled `jfrog-init` skill
+checks the file where OpenCode v1 keeps sign-ins, so on v2 it can ask you to sign in again.
+
+Related commands: `opencode mcp logout jfrog` and, in OpenCode v1, `opencode mcp debug jfrog`.
 
 **Opt-out:** set `JFROG_MCP_DISABLE=true` to skip MCP registration entirely. You can
 also scope the exposed tools via OpenCode's `tools` globbing. If you define your own
 `mcp.jfrog` server in your config, the plugin doesn't replace it. It adds the
 `X-Agent-Plugin` header, in memory only, when the entry still looks like the one the plugin
 writes (`type: "remote"`, a `url` ending in `/mcp`, optionally `enabled`, and nothing else);
-otherwise it leaves the entry untouched.
+otherwise it leaves the entry untouched. In OpenCode v2, the entry can also have `disabled`
+and `timeout`.
 
-**Context cost:** the JFrog MCP exposes ~56 tools whose schemas are loaded into the
-model context on every request (OpenCode has no lazy tool loading), measured at roughly
+OpenCode v2 ignores an entry that has only `"enabled": false`, so the plugin still registers its
+server. To turn the server off in v2, set `JFROG_MCP_DISABLE=true` on the
+[background service](#environment-variables-in-opencode-v2), or write the full entry:
+
+```json
+{
+  "mcp": {
+    "jfrog": { "type": "remote", "url": "https://mycompany.jfrog.io/mcp", "enabled": false }
+  }
+}
+```
+
+**Context cost (OpenCode v1):** the JFrog MCP exposes ~56 tools whose schemas are loaded into the
+model context on every request (OpenCode v1 has no lazy tool loading), measured at roughly
 **+32K tokens per request**. If that overhead matters, disable it with
 `JFROG_MCP_DISABLE=true` or narrow the surface with `tools` globbing. The bundled
 **skills** do not carry this cost — only their short descriptions stay in context, and a
-skill's body loads only when it is invoked.
+skill's body loads only when it is invoked. OpenCode v2 exposes MCP tools through its Code
+Mode by default, so this figure doesn't apply there.
 
 ---
 
@@ -187,9 +245,9 @@ see [Recovery](#recovery).
 
 | Symptom | Do this | Do **not** do this |
 | --- | --- | --- |
-| MCP disconnected after install | Set `JFROG_PLATFORM_URL` in the environment that **launches** OpenCode, run `opencode mcp auth jfrog`, **quit and restart OpenCode**, then `opencode mcp list`. | Expect a new session or window reload to pick up env vars. |
+| MCP disconnected after install | In v1, set `JFROG_PLATFORM_URL` in the environment that **launches** OpenCode. In v2, set it on the [background service](#environment-variables-in-opencode-v2). Run `opencode mcp auth jfrog`, **quit and restart OpenCode** (in v2, also run `opencode service restart`), then `opencode mcp list`. | Expect a new session or window reload to pick up env vars. |
 | Skills load but MCP is missing | Confirm `JFROG_MCP_DISABLE` is not `true`, set the host before start, complete OAuth. | Set `JFROG_ACCESS_TOKEN` — MCP auth is OAuth only. |
-| Config change not applied | Edit `opencode.json`, then fully quit and restart OpenCode. | Start a new chat without restarting. |
+| Config change not applied | Edit `opencode.json`, then fully quit and restart OpenCode. In v2, also run `opencode service restart`. | Start a new chat without restarting. |
 
 ---
 
@@ -288,13 +346,18 @@ paths, usernames or tokens, and the switches above don't remove it.
 The plugin does not log by default. To enable debug logging:
 
 ```bash
+# OpenCode v1
 export JFROG_DEBUG_LOGS=true
+
+# OpenCode v2
+opencode service set env JFROG_DEBUG_LOGS true
+opencode service start
 ```
 
 Logs are written to `<project-root>/.opencode/event-log.txt`.
 
 - **"bundled skills not found"** (a toast in the TUI and/or an `ERROR` line in the log) — the installed package is incomplete or corrupted; reinstall `@jfrog/opencode-jfrog-plugin`.
-- **`401` / SSE error** for the JFrog MCP in `opencode mcp list` (or the TUI) — you have not completed the OAuth sign-in, or the stored OAuth session expired. Run `opencode mcp auth jfrog` to (re)authenticate, and confirm `JFROG_PLATFORM_URL` points at the platform you signed in to. Use `opencode mcp debug jfrog` to inspect the OAuth connection, or `opencode mcp logout jfrog` to clear a stale session and re-auth.
+- **`401` / SSE error** for the JFrog MCP in `opencode mcp list` (or the TUI) — you have not completed the OAuth sign-in, or the stored OAuth session expired. Run `opencode mcp auth jfrog` to (re)authenticate, and confirm `JFROG_PLATFORM_URL` points at the platform you signed in to. In OpenCode v1, use `opencode mcp debug jfrog` to inspect the OAuth connection. Use `opencode mcp logout jfrog` to clear a stale session and re-auth.
 
 For MCP-registry issues, see the [JFrog MCP Registry troubleshooting guide](https://docs.jfrog.com/ai-ml/docs/mcp-registry-troubleshooting).
 
@@ -380,5 +443,10 @@ See the [LICENSE](LICENSE) file for details.
 
 ## Compatibility
 
-Verified against OpenCode **1.17.7** and newer (the first version confirmed to honor
-`config.skills.paths` in object form). Older versions are not supported.
+| OpenCode | Supported versions |
+| --- | --- |
+| v1 | **1.18.29** and newer, the first version that OpenCode documents for a package that supports both v1 and v2 |
+| v2 | **2.6.7** and newer |
+
+Older versions are not supported. To stay on an older v1, pin
+`@jfrog/opencode-jfrog-plugin@0.3.13`.
