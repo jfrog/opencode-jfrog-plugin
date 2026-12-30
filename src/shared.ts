@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, readdirSync, statSync } from 'fs';
 import { delimiter, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
-// Works for both src/*.ts (dev) and dist/*.js (installed): `..` lands on skills/ in both.
+// `..` is the package root from both src/ in development and dist/ when installed.
 export const BUNDLED_SKILLS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 
 // Env var holding the JFrog platform host for the MCP URL, e.g. `mycompany.jfrog.io`

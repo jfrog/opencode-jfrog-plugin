@@ -110,7 +110,7 @@ const registerMcp = (cfg: ConfigWithJfrog, log: Logger): void => {
 
   const credentials = resolveMcpCredentials();
   if (!credentials) {
-    log('mcp: jfrog remote MCP not registered (need JFROG_PLATFORM_URL)');
+    log('mcp: jfrog remote MCP not registered because JFROG_PLATFORM_URL is not set');
     return;
   }
 

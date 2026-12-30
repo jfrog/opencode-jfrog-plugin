@@ -54,7 +54,9 @@ no plugin marketplace — you install by referencing the npm package in your Ope
 }
 ```
 
-OpenCode v2 also reads the `plugin` key, so the same config works in OpenCode v1 and v2.
+OpenCode v2 also reads the `plugin` key, so the same config works in OpenCode v1 and v2. The
+exception is a `jfrog` MCP entry with only `"enabled": false`: see
+[Opt-out](#jfrog-platform-mcp-server).
 
 OpenCode resolves the package from npm and loads it. `@latest` keeps you on the latest
 release. To pin a specific version use `"@jfrog/opencode-jfrog-plugin@<version>"`. Without
@@ -65,13 +67,14 @@ gets it automatically.
 
 **Restart OpenCode completely** after editing `opencode.json` or changing any JFrog
 environment variable. Starting a new session, or reloading the window, is not enough —
-the plugin reads its configuration at load time.
+the plugin reads its configuration at load time. In OpenCode v2, closing the terminal UI doesn't
+stop the background service, so also run `opencode service restart`.
 
 #### Environment variables in OpenCode v2
 
-OpenCode v2 runs plugins in a background service that doesn't inherit your shell's
-environment. An `export` in your shell profile doesn't reach the plugin. Set each
-variable on the service, which stops it, then start it again:
+OpenCode v2 runs plugins in a background service. The service keeps the environment of the
+process that started it, so a later `export` doesn't reach the plugin. Set each variable on the
+service. This stops the service, so start it again:
 
 ```bash
 opencode service set env JFROG_PLATFORM_URL mycompany.jfrog.io
@@ -178,6 +181,9 @@ opencode mcp auth jfrog     # runs the OAuth flow and stores the tokens
 opencode mcp list           # jfrog should now show as connected
 ```
 
+In OpenCode v2, trust `opencode mcp list` for the sign-in status. The bundled `jfrog-init` skill
+checks the file where OpenCode v1 keeps sign-ins, so on v2 it can ask you to sign in again.
+
 Related commands: `opencode mcp logout jfrog` and, in OpenCode v1, `opencode mcp debug jfrog`.
 
 **Opt-out:** set `JFROG_MCP_DISABLE=true` to skip MCP registration entirely. You can
@@ -187,6 +193,18 @@ also scope the exposed tools via OpenCode's `tools` globbing. If you define your
 writes (`type: "remote"`, a `url` ending in `/mcp`, optionally `enabled`, and nothing else);
 otherwise it leaves the entry untouched. In OpenCode v2, the entry can also have `disabled`
 and `timeout`.
+
+OpenCode v2 ignores an entry that has only `"enabled": false`, so the plugin still registers its
+server. To turn the server off in v2, set `JFROG_MCP_DISABLE=true` on the
+[background service](#environment-variables-in-opencode-v2), or write the full entry:
+
+```json
+{
+  "mcp": {
+    "jfrog": { "type": "remote", "url": "https://mycompany.jfrog.io/mcp", "enabled": false }
+  }
+}
+```
 
 **Context cost (OpenCode v1):** the JFrog MCP exposes ~56 tools whose schemas are loaded into the
 model context on every request (OpenCode v1 has no lazy tool loading), measured at roughly
@@ -218,9 +236,9 @@ see [Recovery](#recovery).
 
 | Symptom | Do this | Do **not** do this |
 | --- | --- | --- |
-| MCP disconnected after install | Set `JFROG_PLATFORM_URL` in the environment that **launches** OpenCode (v1) or on the [background service](#environment-variables-in-opencode-v2) (v2), run `opencode mcp auth jfrog`, **quit and restart OpenCode**, then `opencode mcp list`. | Expect a new session or window reload to pick up env vars. |
+| MCP disconnected after install | In v1, set `JFROG_PLATFORM_URL` in the environment that **launches** OpenCode. In v2, set it on the [background service](#environment-variables-in-opencode-v2). Run `opencode mcp auth jfrog`, **quit and restart OpenCode** (in v2, also run `opencode service restart`), then `opencode mcp list`. | Expect a new session or window reload to pick up env vars. |
 | Skills load but MCP is missing | Confirm `JFROG_MCP_DISABLE` is not `true`, set the host before start, complete OAuth. | Set `JFROG_ACCESS_TOKEN` — MCP auth is OAuth only. |
-| Config change not applied | Edit `opencode.json`, then fully quit and restart OpenCode. | Start a new chat without restarting. |
+| Config change not applied | Edit `opencode.json`, then fully quit and restart OpenCode. In v2, also run `opencode service restart`. | Start a new chat without restarting. |
 
 ---
 
@@ -319,8 +337,12 @@ paths, usernames or tokens, and the switches above don't remove it.
 The plugin does not log by default. To enable debug logging:
 
 ```bash
-export JFROG_DEBUG_LOGS=true                       # OpenCode v1
-opencode service set env JFROG_DEBUG_LOGS true     # OpenCode v2, then: opencode service start
+# OpenCode v1
+export JFROG_DEBUG_LOGS=true
+
+# OpenCode v2
+opencode service set env JFROG_DEBUG_LOGS true
+opencode service start
 ```
 
 Logs are written to `<project-root>/.opencode/event-log.txt`.

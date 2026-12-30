@@ -23,9 +23,14 @@ export const PLUGIN_ID = 'jfrog';
 const createLogger = (directory: string): Logger => {
   const file = join(directory, '.opencode', 'event-log.txt');
   return (message) => {
-    if (process.env.JFROG_DEBUG_LOGS === 'true') {
+    if (process.env.JFROG_DEBUG_LOGS !== 'true') {
+      return;
+    }
+    try {
       mkdirSync(dirname(file), { recursive: true });
       appendFileSync(file, message + '\n', 'utf-8');
+    } catch {
+      // A read-only project must not stop the skills and the MCP server from loading.
     }
   };
 };
@@ -57,11 +62,16 @@ const registerSkills = async (ctx: Context, log: Logger): Promise<void> => {
   }
   await ctx.skill.transform((editor) => {
     for (const skill of skills) {
+      // From 2.7.0, OpenCode loads the user's skills before plugins, and `add` would replace them.
+      if (editor.get(skill.id)) {
+        log('skills: kept the existing skill with the same name: ' + skill.id);
+        continue;
+      }
       // The v2 types brand `id`, `name` and `path`; at run time they are plain strings.
       editor.add(skill as unknown as SkillInfo);
     }
   });
-  log('skills: ' + skills.map((skill) => skill.id).join(', '));
+  log('skills found: ' + skills.map((skill) => skill.id).join(', '));
 };
 
 const registerMcp = async (ctx: Context, log: Logger): Promise<void> => {
@@ -86,7 +96,7 @@ const registerMcp = async (ctx: Context, log: Logger): Promise<void> => {
       return;
     }
     if (!credentials) {
-      log('mcp: jfrog remote MCP not registered (need JFROG_PLATFORM_URL)');
+      log('mcp: jfrog remote MCP not registered because JFROG_PLATFORM_URL is not set');
       return;
     }
     const url = `${credentials.baseUrl}/mcp`;

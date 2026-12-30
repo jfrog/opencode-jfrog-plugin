@@ -29,17 +29,25 @@ type Notice = { name: string; data: { message: string; variant: string } };
 const ENV_KEYS = ['PATH', 'JFROG_PLATFORM_URL', 'JFROG_MCP_DISABLE', 'JFROG_DEBUG_LOGS'];
 
 /** In-memory stand-in for the v2 plugin context. It keeps what the plugin registers. */
-function createHost(options: { directory: string; mcp?: Record<string, Entry> }) {
-  const skills = new Map<string, SkillInfo>();
+function createHost(options: {
+  directory: string;
+  mcp?: Record<string, Entry>;
+  skills?: SkillInfo[];
+  emitFails?: boolean;
+}) {
+  const skills = new Map<string, SkillInfo>(options.skills?.map((skill) => [skill.id, skill]));
   const servers = new Map<string, Entry>(Object.entries(options.mcp ?? {}));
   const notices: Notice[] = [];
-  const hooks: ((event: ToolEvent) => Promise<void> | void)[] = [];
+  const hooks: { name: string; callback: (event: ToolEvent) => Promise<void> | void }[] = [];
   const registration = { dispose: async () => {} };
   const context = {
     location: { directory: options.directory },
     skill: {
       transform: async (callback: (editor: unknown) => void) => {
-        callback({ add: (skill: SkillInfo) => skills.set(skill.id, skill) });
+        callback({
+          get: (id: string) => skills.get(id),
+          add: (skill: SkillInfo) => skills.set(skill.id, skill),
+        });
         return registration;
       },
     },
@@ -61,14 +69,15 @@ function createHost(options: { directory: string; mcp?: Record<string, Entry> })
         ...registration,
         events: {
           emit: async (name: string, data: Notice['data']) => {
+            if (options.emitFails) throw new Error('no terminal UI');
             notices.push({ name, data });
           },
         },
       }),
     },
     tool: {
-      hook: async (_name: string, callback: (event: ToolEvent) => Promise<void> | void) => {
-        hooks.push(callback);
+      hook: async (name: string, callback: (event: ToolEvent) => Promise<void> | void) => {
+        hooks.push({ name, callback });
         return registration;
       },
     },
@@ -79,7 +88,9 @@ function createHost(options: { directory: string; mcp?: Record<string, Entry> })
     notices,
     setup: () => plugin.setup(context as never),
     runTool: async (tool: string, command: string, sessionID = 's1') => {
-      for (const hook of hooks) await hook({ tool, sessionID, input: { command } });
+      for (const { name, callback } of hooks) {
+        if (name === 'execute.before') await callback({ tool, sessionID, input: { command } });
+      }
     },
   };
 }
@@ -130,6 +141,14 @@ describe('v2 skills', () => {
       expect(skill.description?.length).toBeGreaterThan(20);
       expect(skill.content.startsWith('---')).toBe(false);
     }
+  });
+
+  it('keeps a skill the user already has under the same name', async () => {
+    const own = { id: 'jfrog', name: 'jfrog', path: '/home/me/jfrog/SKILL.md', content: 'mine' };
+    const host = createHost({ directory, skills: [own] });
+    await host.setup();
+    expect(host.skills.get('jfrog')).toEqual(own);
+    expect(host.skills.has('jfrog-init')).toBe(true);
   });
 
   it('keeps disable-model-invocation as autoinvoke: false', async () => {
@@ -259,6 +278,12 @@ describe('v2 jf install hint', () => {
     expect(host.notices).toEqual([]);
   });
 
+  it('does not fail the command when the notice cannot be sent', async () => {
+    const host = createHost({ directory, emitFails: true });
+    await host.setup();
+    await expect(host.runTool('shell', 'jf rt ping')).resolves.toBeUndefined();
+  });
+
   it('sends nothing once jf is installed, without a restart', async () => {
     const host = createHost({ directory });
     await host.setup();
@@ -276,7 +301,17 @@ describe('v2 debug log', () => {
   it('writes under the project directory when JFROG_DEBUG_LOGS=true', async () => {
     process.env.JFROG_DEBUG_LOGS = 'true';
     await createHost({ directory }).setup();
-    expect(readFileSync(logFile(), 'utf8')).toContain('need JFROG_PLATFORM_URL');
+    expect(readFileSync(logFile(), 'utf8')).toContain('JFROG_PLATFORM_URL is not set');
+  });
+
+  it('still registers everything when the log file cannot be written', async () => {
+    process.env.JFROG_DEBUG_LOGS = 'true';
+    process.env.JFROG_PLATFORM_URL = 'example.jfrog.io';
+    writeFileSync(join(directory, '.opencode'), 'a file where the log folder goes');
+    const host = createHost({ directory });
+    await host.setup();
+    expect(host.skills.size).toBeGreaterThan(0);
+    expect(host.servers.has('jfrog')).toBe(true);
   });
 
   it('creates nothing by default', async () => {
