@@ -59,6 +59,7 @@ forbid() {
 
 require "dist/index.js"
 require "dist/tui.js"
+require "THIRD-PARTY-NOTICES.md"
 require "skills/jfrog/SKILL.md"
 require "skills/jfrog-package-curation/SKILL.md"
 
@@ -66,5 +67,24 @@ forbid "(^|/)[^/]*-TEST-PLAN\\.md$"
 forbid "(^|/)[^/]*-TEST-RESULTS\\.md$"
 forbid "^\\.opencode/"
 
-echo "✓ tarball contents OK (dist + skills present; no scratch files)"
+# OpenCode v2 can run plugins on Node, so load the built files there.
+node --input-type=module -e '
+const { default: main } = await import("./dist/index.js");
+const { default: terminal } = await import("./dist/tui.js");
+const expected = [
+  ["dist/index.js", "id", main?.id, "string"],
+  ["dist/index.js", "server", main?.server, "function"],
+  ["dist/index.js", "setup", main?.setup, "function"],
+  ["dist/tui.js", "id", terminal?.id, "string"],
+  ["dist/tui.js", "setup", terminal?.setup, "function"],
+  ["dist/tui.js", "tui", terminal?.tui, "function"],
+];
+const wrong = expected.filter(([, , value, type]) => typeof value !== type);
+for (const [file, key, value, type] of wrong) {
+  console.error(`❌ ${file}: default export "${key}" is ${typeof value}, expected ${type}`);
+}
+process.exit(wrong.length ? 1 : 0);
+'
+
+echo "✓ tarball contents OK (dist + skills present; no scratch files; dist loads on Node)"
 """

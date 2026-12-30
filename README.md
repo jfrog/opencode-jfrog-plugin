@@ -58,12 +58,21 @@ OpenCode v2 also reads the `plugin` key, so the same config works in OpenCode v1
 exception is a `jfrog` MCP entry with only `"enabled": false`: see
 [Opt-out](#jfrog-platform-mcp-server).
 
-OpenCode resolves the package from npm and loads it. `@latest` keeps you on the latest
-release. To pin a specific version use `"@jfrog/opencode-jfrog-plugin@<version>"`. Without
-a version, OpenCode keeps the version it installed first and never updates it. For an
-organization-wide rollout, set the plugin in OpenCode's
-[remote configuration](https://opencode.ai/docs/config/#remote) so every developer
+OpenCode resolves the package from npm and loads it. To pin a specific version use
+`"@jfrog/opencode-jfrog-plugin@<version>"`. Without a version, OpenCode keeps the version it
+installed first and never updates it. For an organization-wide rollout, set the plugin in
+OpenCode's [remote configuration](https://opencode.ai/docs/config/#remote) so every developer
 gets it automatically.
+
+`@latest` updates by itself only in OpenCode v2. OpenCode v1 keeps the version it installed
+first. To update the plugin in v1, delete this folder and restart OpenCode:
+
+| Platform | Path |
+| --- | --- |
+| macOS / Linux | `~/.cache/opencode/packages/@jfrog/opencode-jfrog-plugin@latest` |
+| Windows | `%USERPROFILE%\.cache\opencode\packages\@jfrog\opencode-jfrog-plugin@latest` |
+
+If `XDG_CACHE_HOME` is set, the `opencode` folder is there instead of in `.cache`.
 
 **Restart OpenCode completely** after editing `opencode.json` or changing any JFrog
 environment variable. Starting a new session, or reloading the window, is not enough —

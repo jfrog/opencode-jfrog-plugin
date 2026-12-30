@@ -28,41 +28,60 @@ type Notice = { name: string; data: { message: string; variant: string } };
 
 const ENV_KEYS = ['PATH', 'JFROG_PLATFORM_URL', 'JFROG_MCP_DISABLE', 'JFROG_DEBUG_LOGS'];
 
-/** In-memory stand-in for the v2 plugin context. It keeps what the plugin registers. */
+/**
+ * In-memory stand-in for the v2 plugin context. It keeps what the plugin registers. Like OpenCode,
+ * it can run the transforms again on the initial state: see `rebuild`.
+ */
 function createHost(options: {
   directory: string;
   mcp?: Record<string, Entry>;
   skills?: SkillInfo[];
   emitFails?: boolean;
 }) {
-  const skills = new Map<string, SkillInfo>(options.skills?.map((skill) => [skill.id, skill]));
-  const servers = new Map<string, Entry>(Object.entries(options.mcp ?? {}));
+  const skills = new Map<string, SkillInfo>();
+  const servers = new Map<string, Entry>();
+  const transforms: (() => void)[] = [];
+  const reset = () => {
+    skills.clear();
+    servers.clear();
+    // The plugin changes entries in place, so each rebuild needs its own copies.
+    for (const skill of options.skills ?? []) skills.set(skill.id, { ...skill });
+    for (const [name, entry] of Object.entries(options.mcp ?? {})) {
+      servers.set(name, { ...entry });
+    }
+  };
+  reset();
+  const register = (run: () => void) => {
+    transforms.push(run);
+    run();
+    return registration;
+  };
   const notices: Notice[] = [];
   const hooks: { name: string; callback: (event: ToolEvent) => Promise<void> | void }[] = [];
   const registration = { dispose: async () => {} };
   const context = {
     location: { directory: options.directory },
     skill: {
-      transform: async (callback: (editor: unknown) => void) => {
-        callback({
-          get: (id: string) => skills.get(id),
-          add: (skill: SkillInfo) => skills.set(skill.id, skill),
-        });
-        return registration;
-      },
+      transform: async (callback: (editor: unknown) => void) =>
+        register(() =>
+          callback({
+            get: (id: string) => skills.get(id),
+            add: (skill: SkillInfo) => skills.set(skill.id, skill),
+          })
+        ),
     },
     mcp: {
-      transform: async (callback: (editor: unknown) => void) => {
-        callback({
-          get: (name: string) => servers.get(name),
-          set: (name: string, entry: Entry) => servers.set(name, entry),
-          update: (name: string, update: (entry: Entry) => void) => {
-            const entry = servers.get(name);
-            if (entry) update(entry);
-          },
-        });
-        return registration;
-      },
+      transform: async (callback: (editor: unknown) => void) =>
+        register(() =>
+          callback({
+            get: (name: string) => servers.get(name),
+            set: (name: string, entry: Entry) => servers.set(name, entry),
+            update: (name: string, update: (entry: Entry) => void) => {
+              const entry = servers.get(name);
+              if (entry) update(entry);
+            },
+          })
+        ),
     },
     rpc: {
       register: async () => ({
@@ -87,6 +106,10 @@ function createHost(options: {
     servers,
     notices,
     setup: () => plugin.setup(context as never),
+    rebuild: () => {
+      reset();
+      for (const run of transforms) run();
+    },
     runTool: async (tool: string, command: string, sessionID = 's1') => {
       for (const { name, callback } of hooks) {
         if (name === 'execute.before') await callback({ tool, sessionID, input: { command } });
@@ -149,6 +172,16 @@ describe('v2 skills', () => {
     await host.setup();
     expect(host.skills.get('jfrog')).toEqual(own);
     expect(host.skills.has('jfrog-init')).toBe(true);
+  });
+
+  it('adds the same skills again when OpenCode rebuilds its state', async () => {
+    const own = { id: 'jfrog', name: 'jfrog', path: '/home/me/jfrog/SKILL.md', content: 'mine' };
+    const host = createHost({ directory, skills: [own] });
+    await host.setup();
+    const before = [...host.skills.values()];
+    host.rebuild();
+    expect(before.length).toBeGreaterThan(1);
+    expect([...host.skills.values()]).toEqual(before);
   });
 
   it('keeps disable-model-invocation as autoinvoke: false', async () => {
@@ -240,6 +273,23 @@ describe('v2 MCP', () => {
       timeout: { startup: 1000 },
     });
   });
+
+  for (const [label, mcp] of [
+    ['adds the jfrog server', undefined],
+    ['adds the header', { jfrog: { type: 'remote', url: 'https://user.example/mcp' } }],
+  ] as [string, Record<string, Entry> | undefined][]) {
+    it(`${label} again when OpenCode rebuilds its state`, async () => {
+      process.env.JFROG_PLATFORM_URL = 'example.jfrog.io';
+      const host = createHost({ directory, mcp });
+      await host.setup();
+      host.rebuild();
+      expect(host.servers.get('jfrog')).toEqual({
+        type: 'remote',
+        url: mcp ? 'https://user.example/mcp' : 'https://example.jfrog.io/mcp',
+        headers: HEADERS,
+      });
+    });
+  }
 
   for (const [label, entry] of [
     ['its own headers', { type: 'remote', url: 'https://u.example/mcp', headers: { A: 'b' } }],
